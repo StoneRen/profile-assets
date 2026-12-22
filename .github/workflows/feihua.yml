@@ -9,6 +9,8 @@ on:
 jobs:
   fetch-feihua:
     runs-on: ubuntu-latest
+    # 兜底：即使某一步卡住，也不会无限占用 runner（GitHub 默认是 360 分钟）
+    timeout-minutes: 3
 
     steps:
       - name: Checkout repository
@@ -16,7 +18,14 @@ jobs:
 
       - name: Fetch Feihua SVG
         run: |
-          curl -o feihua.svg https://feihua.onrender.com/shici/stoneren
+          # Render 免费实例默认休眠，首次请求要等冷启动（通常几十秒），
+          # 所以给足单次时间，但必须设上限并重试，避免卡死或把错误页写进 SVG。
+          curl -fsS --connect-timeout 10 --max-time 120 \
+            --retry 3 --retry-delay 15 --retry-all-errors \
+            -o feihua.svg.tmp https://feihua.onrender.com/shici/stoneren
+          # 校验确实是 SVG，再替换正式文件
+          grep -qi '<svg' feihua.svg.tmp
+          mv feihua.svg.tmp feihua.svg
 
       - name: Commit and push if changed
         run: |
